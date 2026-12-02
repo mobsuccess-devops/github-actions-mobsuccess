@@ -11,6 +11,8 @@ on:
       - reopened
     paths:
       - "**/Dockerfile*"
+      - ".hadolint.yml"
+      - ".hadolint.yaml"
       - ".github/workflows/dockerfile.yml"
   push:
     branches:
@@ -18,6 +20,8 @@ on:
       - prod
     paths:
       - "**/Dockerfile*"
+      - ".hadolint.yml"
+      - ".hadolint.yaml"
       - ".github/workflows/dockerfile.yml"
 
 jobs:
