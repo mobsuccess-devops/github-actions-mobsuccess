@@ -2,7 +2,8 @@ name: Cruft Human Todo
 
 # Required check on every repository with a .cruft.json (see
 # github-mobsuccess-policy app/policies/gh-actions.js). It fails a ms-bot cruft
-# update pull request when the template range adds a file under
+# update pull request (branch mobsuccessbot/updater-cruft) when the template
+# range adds a file (at any depth) under
 # {{cookiecutter.project_name}}/.cruft-human-todo/: a human has to do that
 # update, Maximus must not merge it. Every other pull request passes at once.
 # No paths filter: a required check that does not run blocks the merge.
@@ -17,6 +18,8 @@ on:
       - opened
       - synchronize
       - reopened
+      # a base change re-runs the check
+      - edited
 
 jobs:
   CruftHumanTodo:
@@ -26,11 +29,12 @@ jobs:
     permissions:
       contents: read
     steps:
-      # Only ms-bot cruft updates need to read the template (a private
-      # repository): other pull requests (forks, Dependabot) get no secrets
+      # Only ms-bot cruft updates (branch mobsuccessbot/updater-cruft) read the
+      # template (a private repository): other pull requests, including other
+      # ms-bot ones, forks and Dependabot, never need the app token
       - name: Get a token that can read the cruft template
         id: template-token
-        if: github.event_name == 'pull_request' && (github.event.pull_request.user.login == 'ms-bot' || github.event.pull_request.head.ref == 'mobsuccessbot/updater-cruft')
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'mobsuccessbot/updater-cruft'
         uses: actions/create-github-app-token@v3
         with:
           owner: ${{ github.repository_owner }}
