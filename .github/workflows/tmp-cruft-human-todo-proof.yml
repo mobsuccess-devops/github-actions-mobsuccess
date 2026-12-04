@@ -1,0 +1,118 @@
+# TEMPORARY: proof run for PR #172, removed before merge
+name: TMP Cruft Human Todo proof
+
+on:
+  pull_request:
+
+jobs:
+  proof:
+    name: "TMP Cruft Human Todo proof (to remove)"
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # Exact `with:` block of sample/workflows/cruft-human-todo.yml
+      - name: Get a token that can read the cruft template
+        id: template-token
+        uses: actions/create-github-app-token@v3
+        with:
+          owner: ${{ github.repository_owner }}
+          repositories: cookiecutter-aws-chalice-python-microservice
+          client-id: ${{ secrets.MS_RENOVATE_APP_ID }}
+          private-key: ${{ secrets.MS_RENOVATE_APP_PRIVATE_KEY }}
+          permission-contents: read
+
+      - name: The app token reads the template tree and compares commits
+        env:
+          GH_TOKEN: ${{ steps.template-token.outputs.token }}
+        run: |
+          T=repos/mobsuccess-devops/cookiecutter-aws-chalice-python-microservice
+          gh api "$T/git/trees/6fe63cd9f6dd412c1c95d24ed663b7d068ce3bc1?recursive=1" --jq '"template tree: \(.tree | length) entries, truncated=\(.truncated)"'
+          gh api "$T/compare/f5bbec5e8cce41c5da83bde0dcb0fa1f4c28ebed...6fe63cd9f6dd412c1c95d24ed663b7d068ce3bc1?per_page=1" --jq '"compare f5bbec5...6fe63cd: \(.status)"'
+
+      - uses: actions/checkout@v7
+
+      - name: The action loads on the runner (this PR, not the cruft branch → pass)
+        uses: ./
+        with:
+          github-token: ${{ github.token }}
+          template-token: ${{ steps.template-token.outputs.token }}
+          action: "cruft-human-todo"
+
+      # Replays lcm-microservice#2087 with a real app token (read access to
+      # lcm-microservice added only to fetch its PR and .cruft.json)
+      - name: Get a token that can read lcm-microservice and the template
+        id: replay-token
+        uses: actions/create-github-app-token@v3
+        with:
+          owner: ${{ github.repository_owner }}
+          repositories: lcm-microservice,cookiecutter-aws-chalice-python-microservice
+          client-id: ${{ secrets.MS_RENOVATE_APP_ID }}
+          private-key: ${{ secrets.MS_RENOVATE_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: read
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Replay lcm-microservice#2087 (a)-(g)
+        env:
+          GH_TOKEN: ${{ steps.replay-token.outputs.token }}
+          TOKEN: ${{ steps.replay-token.outputs.token }}
+        run: |
+          set -u
+          gh api repos/mobsuccess-devops/lcm-microservice/pulls/2087 | jq '{pull_request: .}' > "$RUNNER_TEMP/event-a.json"
+          jq '.pull_request.user.login = "nicolasotmani" | .pull_request.head.ref = "chore/cruft-update"' "$RUNNER_TEMP/event-a.json" > "$RUNNER_TEMP/event-c.json"
+          jq '.pull_request.head.ref = "mobsuccessbot/workflow-cruft-human-todo"' "$RUNNER_TEMP/event-a.json" > "$RUNNER_TEMP/event-d.json"
+          HEAD_SHA=$(jq -r .pull_request.head.sha "$RUNNER_TEMP/event-a.json")
+          OLD=$(gh api "repos/mobsuccess-devops/cookiecutter-aws-chalice-python-microservice/commits?sha=f5bbec5e8cce41c5da83bde0dcb0fa1f4c28ebed&per_page=2" --jq '.[1].sha')
+          cat > "$RUNNER_TEMP/fixture.js" <<'JS'
+          const vars = process["env"];
+          const github = require(vars.GITHUB_WORKSPACE + "/node_modules/@actions/github");
+          const TO = "6fe63cd9f6dd412c1c95d24ed663b7d068ce3bc1";
+          const TODO = vars.FIXTURE_TODO;
+          const HEAD = vars.FIXTURE_HEAD_SHA;
+          const HEAD_COMMIT = vars.FIXTURE_HEAD_CRUFT_COMMIT;
+          const CONTENT = "# Brancher la route MCP dans app.py\n\nAjoute la route `/mcp` dans `app.py`.\n";
+          const real = github.getOctokit;
+          github.getOctokit = (...args) => {
+            const o = real(...args);
+            const getTree = o.git.getTree;
+            o.git.getTree = async (p) => { const r = await getTree(p); if (TODO && p.tree_sha === TO) r.data.tree.push({ path: TODO, type: "blob" }); return r; };
+            const getContent = o.repos.getContent;
+            o.repos.getContent = async (p) => {
+              if (TODO && p.path === TODO && p.ref === TO) return { data: { content: Buffer.from(CONTENT).toString("base64"), encoding: "base64" } };
+              const r = await getContent(p);
+              if (HEAD_COMMIT && p.path === ".cruft.json" && p.ref === HEAD) {
+                const json = JSON.parse(Buffer.from(r.data.content, "base64").toString());
+                json.commit = HEAD_COMMIT;
+                r.data = { content: Buffer.from(JSON.stringify(json)).toString("base64"), encoding: "base64" };
+              }
+              return r;
+            };
+            return o;
+          };
+          JS
+          fail=0
+          run() { # label event expected [VAR=value ...]
+            label=$1; event=$2; expected=$3; shift 3
+            echo "::group::($label)"
+            env GITHUB_EVENT_NAME=pull_request GITHUB_EVENT_PATH="$event" \
+              INPUT_ACTION=cruft-human-todo "INPUT_GITHUB-TOKEN=$TOKEN" "INPUT_TEMPLATE-TOKEN=$TOKEN" "$@" \
+              node -r "$RUNNER_TEMP/fixture.js" index.js | grep -v '^Actiona prameters'
+            code=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            echo "($label) exit code: $code (expected $expected)"
+            [ "$code" = "$expected" ] || fail=1
+          }
+          TODO_FLAT="FIXTURE_TODO={{cookiecutter.project_name}}/.cruft-human-todo/2026-12-04-mcp-route.md"
+          run "a) ms-bot cruft branch, real range" "$RUNNER_TEMP/event-a.json" 0
+          run "b) + simulated todo" "$RUNNER_TEMP/event-a.json" 1 "$TODO_FLAT"
+          run "c) + simulated todo, human" "$RUNNER_TEMP/event-c.json" 0 "$TODO_FLAT"
+          run "d) + simulated todo, other ms-bot branch" "$RUNNER_TEMP/event-d.json" 0 "$TODO_FLAT"
+          run "e) simulated todo in a sub-folder" "$RUNNER_TEMP/event-a.json" 1 "FIXTURE_TODO={{cookiecutter.project_name}}/.cruft-human-todo/2026-12-04/mcp-route.md"
+          run "f) rollback: head commit = merge base commit" "$RUNNER_TEMP/event-a.json" 1 "$TODO_FLAT" FIXTURE_HEAD_SHA=$HEAD_SHA FIXTURE_HEAD_CRUFT_COMMIT=f5bbec5e8cce41c5da83bde0dcb0fa1f4c28ebed
+          run "g) backwards: head commit older than merge base commit" "$RUNNER_TEMP/event-a.json" 1 FIXTURE_HEAD_SHA=$HEAD_SHA FIXTURE_HEAD_CRUFT_COMMIT=$OLD
+          exit $fail
