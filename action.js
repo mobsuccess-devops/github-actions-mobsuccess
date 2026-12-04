@@ -3,6 +3,9 @@ const github = require("@actions/github");
 const { validatePR } = require("./lib/actions/pullRequest");
 const { onPRMerged } = require("./lib/actions/pullRequestMerged");
 const { generateChangelog } = require("./lib/actions/changelog");
+const { checkCruftHumanTodo } = require("./lib/actions/cruftHumanTodo");
+const { getOctokit } = require("./lib/actions/octokit");
+const { FAILURE_MESSAGE } = require("./lib/cruftHumanTodo");
 
 exports.getActionParameters = function getActionParameters() {
   const repository = github.context.payload.repository;
@@ -33,5 +36,21 @@ exports.action = async function action() {
     case "changelog":
       await generateChangelog({ repository, pullRequest, ref });
       break;
+    case "cruft-human-todo": {
+      const templateToken = core.getInput("template-token");
+      const { flagged } = await checkCruftHumanTodo({
+        pullRequest,
+        mergeGroup,
+        octokit: getOctokit(),
+        templateOctokit: templateToken
+          ? github.getOctokit(templateToken)
+          : null,
+        summaryPath: process.env.GITHUB_STEP_SUMMARY,
+      });
+      if (flagged) {
+        throw new Error(FAILURE_MESSAGE);
+      }
+      break;
+    }
   }
 };
