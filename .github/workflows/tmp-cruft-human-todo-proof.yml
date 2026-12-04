@@ -1,0 +1,98 @@
+# TEMPORARY: proof run for PR #172, removed before merge
+name: TMP Cruft Human Todo proof
+
+on:
+  pull_request:
+
+jobs:
+  proof:
+    name: "TMP Cruft Human Todo proof (to remove)"
+    runs-on: ubuntu-slim
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      # Exact `with:` block of sample/workflows/cruft-human-todo.yml
+      - name: Get a token that can read the cruft template
+        id: template-token
+        uses: actions/create-github-app-token@v3
+        with:
+          owner: ${{ github.repository_owner }}
+          repositories: cookiecutter-aws-chalice-python-microservice
+          client-id: ${{ secrets.MS_RENOVATE_APP_ID }}
+          private-key: ${{ secrets.MS_RENOVATE_APP_PRIVATE_KEY }}
+          permission-contents: read
+
+      - name: The app token reads the template tree at 6fe63cd
+        env:
+          GH_TOKEN: ${{ steps.template-token.outputs.token }}
+        run: |
+          gh api "repos/mobsuccess-devops/cookiecutter-aws-chalice-python-microservice/git/trees/6fe63cd9f6dd412c1c95d24ed663b7d068ce3bc1?recursive=1" \
+            --jq '"template tree: \(.tree | length) entries, truncated=\(.truncated), .cruft-human-todo files: \([.tree[].path | select(test("/\\.cruft-human-todo/"))] | length)"'
+
+      - uses: actions/checkout@v7
+
+      - name: The action loads on the runner (this PR, not ms-bot → pass)
+        uses: ./
+        with:
+          github-token: ${{ github.token }}
+          template-token: ${{ steps.template-token.outputs.token }}
+          action: "cruft-human-todo"
+
+      # Replays lcm-microservice#2087 with the real app token (read access to
+      # lcm-microservice added only to fetch its .cruft.json)
+      - name: Get a token that can read lcm-microservice and the template
+        id: replay-token
+        uses: actions/create-github-app-token@v3
+        with:
+          owner: ${{ github.repository_owner }}
+          repositories: lcm-microservice,cookiecutter-aws-chalice-python-microservice
+          client-id: ${{ secrets.MS_RENOVATE_APP_ID }}
+          private-key: ${{ secrets.MS_RENOVATE_APP_PRIVATE_KEY }}
+          permission-contents: read
+          permission-pull-requests: read
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Replay lcm-microservice#2087 (a) ms-bot, (b) + simulated todo, (c) human
+        env:
+          GH_TOKEN: ${{ steps.replay-token.outputs.token }}
+          TOKEN: ${{ steps.replay-token.outputs.token }}
+        run: |
+          set -u
+          gh api repos/mobsuccess-devops/lcm-microservice/pulls/2087 | jq '{pull_request: .}' > "$RUNNER_TEMP/event-a.json"
+          jq '.pull_request.user.login = "nicolasotmani" | .pull_request.head.ref = "chore/cruft-update"' "$RUNNER_TEMP/event-a.json" > "$RUNNER_TEMP/event-c.json"
+          cat > "$RUNNER_TEMP/fixture.js" <<'JS'
+          const github = require(process.env.GITHUB_WORKSPACE + "/node_modules/@actions/github");
+          const TO = "6fe63cd9f6dd412c1c95d24ed663b7d068ce3bc1";
+          const TODO = "{{cookiecutter.project_name}}/.cruft-human-todo/2026-12-04-mcp-route.md";
+          const CONTENT = "# Brancher la route MCP dans app.py\n\nAjoute la route `/mcp` dans `app.py`.\n";
+          const real = github.getOctokit;
+          github.getOctokit = (...args) => {
+            const o = real(...args);
+            const getTree = o.git.getTree;
+            o.git.getTree = async (p) => { const r = await getTree(p); if (p.tree_sha === TO) r.data.tree.push({ path: TODO, type: "blob" }); return r; };
+            const getContent = o.repos.getContent;
+            o.repos.getContent = async (p) => p.path === TODO && p.ref === TO
+              ? { data: { content: Buffer.from(CONTENT).toString("base64"), encoding: "base64" } }
+              : getContent(p);
+            return o;
+          };
+          JS
+          run() { # name event expected-exit [preload]
+            echo "::group::($1)"
+            env GITHUB_EVENT_NAME=pull_request GITHUB_EVENT_PATH="$2" \
+              INPUT_ACTION=cruft-human-todo "INPUT_GITHUB-TOKEN=$TOKEN" "INPUT_TEMPLATE-TOKEN=$TOKEN" \
+              node ${4:+-r "$4"} index.js | grep -v '^Actiona prameters'
+            code=${PIPESTATUS[0]}
+            echo "::endgroup::"
+            echo "($1) exit code: $code (expected $3)"
+            [ "$code" = "$3" ] || fail=1
+          }
+          fail=0
+          run "a) lcm-microservice#2087 ms-bot, real range" "$RUNNER_TEMP/event-a.json" 0
+          run "b) same + simulated todo" "$RUNNER_TEMP/event-a.json" 1 "$RUNNER_TEMP/fixture.js"
+          run "c) same + simulated todo, human" "$RUNNER_TEMP/event-c.json" 0 "$RUNNER_TEMP/fixture.js"
+          exit $fail
