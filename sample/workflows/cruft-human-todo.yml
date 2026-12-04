@@ -23,6 +23,8 @@ jobs:
     name: "Cruft Human Todo"
     runs-on: ubuntu-slim
     timeout-minutes: 2
+    permissions:
+      contents: read
     steps:
       # Only ms-bot cruft updates need to read the template (a private
       # repository): other pull requests (forks, Dependabot) get no secrets
