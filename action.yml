@@ -2,10 +2,13 @@ name: "Github Actions Mobsuccess"
 description: "Github Mobsuccess Compliance"
 inputs:
   action:
-    description: "The action to be performed: validate-pr or after-pr-merged or changelog"
+    description: "The action to be performed: validate-pr or after-pr-merged or changelog or cruft-human-todo"
     required: false
   github-token:
     description: "your github auth token"
+    required: false
+  template-token:
+    description: "cruft-human-todo: a token that can read the cruft template repository"
     required: false
   unreleased-tag:
     description: "Latest unreleased (yet) tag for which to generate changelog"
