@@ -31,10 +31,11 @@ jobs:
     steps:
       # Only ms-bot cruft updates (branch mobsuccessbot/updater-cruft) read the
       # template (a private repository): other pull requests, including other
-      # ms-bot ones, forks and Dependabot, never need the app token
+      # ms-bot ones, forks (even with that branch name) and Dependabot, never
+      # need the app token
       - name: Get a token that can read the cruft template
         id: template-token
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'mobsuccessbot/updater-cruft'
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.ref == 'mobsuccessbot/updater-cruft' && github.event.pull_request.head.repo.full_name == github.repository
         uses: actions/create-github-app-token@v3
         with:
           owner: ${{ github.repository_owner }}
