@@ -38,8 +38,6 @@ jobs:
         with:
           path: ./node_modules
           key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('**/package.json') }}-${{ hashFiles('**/package-lock.json') }}-node-24
-      - run: echo "//npm.pkg.github.com/:_authToken=${{ secrets.MS_READ_PACKAGES_GITHUB_PAT }}" >> ~/.npmrc
-        name: Configure Credentials For GitHub Packages
       - run: npm ci
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: .
@@ -66,8 +64,6 @@ jobs:
         with:
           path: ./node_modules
           key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('**/package.json') }}-${{ hashFiles('**/package-lock.json') }}-node-24
-      - run: echo "//npm.pkg.github.com/:_authToken=${{ secrets.MS_READ_PACKAGES_GITHUB_PAT }}" >> ~/.npmrc
-        name: Configure Credentials For GitHub Packages
       - run: npm ci
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: .
@@ -92,8 +88,6 @@ jobs:
         with:
           path: ./node_modules
           key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('**/package.json') }}-${{ hashFiles('**/package-lock.json') }}-node-24
-      - run: echo "//npm.pkg.github.com/:_authToken=${{ secrets.MS_READ_PACKAGES_GITHUB_PAT }}" >> ~/.npmrc
-        name: Configure Credentials For GitHub Packages
       - run: npm ci
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: .
@@ -118,8 +112,6 @@ jobs:
         with:
           path: ./node_modules
           key: ${{ runner.os }}-build-${{ env.cache-name }}-${{ hashFiles('**/package.json') }}-${{ hashFiles('**/package-lock.json') }}-node-24
-      - run: echo "//npm.pkg.github.com/:_authToken=${{ secrets.MS_READ_PACKAGES_GITHUB_PAT }}" >> ~/.npmrc
-        name: Configure Credentials For GitHub Packages
       - run: npm ci
         if: steps.cache.outputs.cache-hit != 'true'
         working-directory: .
