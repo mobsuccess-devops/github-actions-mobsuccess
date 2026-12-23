@@ -9,10 +9,20 @@ on:
       - opened
       - synchronize
       - reopened
+    paths:
+      - "**/Dockerfile*"
+      - ".hadolint.yml"
+      - ".hadolint.yaml"
+      - ".github/workflows/dockerfile.yml"
   push:
     branches:
       - master
       - prod
+    paths:
+      - "**/Dockerfile*"
+      - ".hadolint.yml"
+      - ".hadolint.yaml"
+      - ".github/workflows/dockerfile.yml"
 
 jobs:
   dockerfile:
